@@ -11,10 +11,10 @@ final class VisitListViewModel: ObservableObject {
 
     @Published var selectedStatusFilter: VisitStatus?
 
-    private let networkClient: NetworkClient
+    private let visitStore: VisitStore
 
-    init(networkClient: NetworkClient = MockNetworkClient()) {
-        self.networkClient = networkClient
+    init(visitStore: VisitStore = VisitStore()) {
+        self.visitStore = visitStore
         self.selectedStatusFilter = nil
     }
 
@@ -25,7 +25,7 @@ final class VisitListViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            visits = try await networkClient.fetchVisits()
+            visits = try await visitStore.loadVisits()
             lastUpdatedAt = Date()
         } catch {
             errorMessage = error.localizedDescription

@@ -97,7 +97,9 @@ struct VisitDetailView: View {
 
             if let primaryActionTitle = viewModel.primaryActionTitle {
                 Button {
-                    viewModel.advanceToNextStatus()
+                    Task {
+                        await viewModel.advanceToNextStatus()
+                    }
                 } label: {
                     if viewModel.isUpdating {
                         ProgressView()
@@ -233,9 +235,15 @@ private struct StatusTimelineRowView: View {
                     .foregroundStyle(textColor)
 
                 if let timestamp {
-                    Text(timestamp.formatted(date: .omitted, time: .shortened))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if state == .completed {
+                        Text("Completed at \(timestamp.formatted(date: .omitted, time: .shortened))")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(timestamp.formatted(date: .omitted, time: .shortened))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     Text(timestampPlaceholder)
                         .font(.footnote)

@@ -6,8 +6,11 @@ final class VisitDetailViewModel: ObservableObject {
     @Published private(set) var isUpdating = false
     @Published private(set) var errorMessage: String?
 
-    init(visit: Visit) {
+    private let visitStore: VisitStore
+
+    init(visit: Visit, visitStore: VisitStore = VisitStore()) {
         self.visit = visit
+        self.visitStore = visitStore
     }
 
     var nextStatus: VisitStatus? {
@@ -31,13 +34,20 @@ final class VisitDetailViewModel: ObservableObject {
         visit.timestamp(for: status)
     }
 
-    func advanceToNextStatus() {
+    func advanceToNextStatus() async {
         guard !isUpdating else { return }
         guard let updatedVisit = visit.advancingToNextStatus() else { return }
 
         isUpdating = true
         errorMessage = nil
-        visit = updatedVisit
+
+        do {
+            _ = try await visitStore.updateVisit(updatedVisit)
+            visit = updatedVisit
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+
         isUpdating = false
     }
 
