@@ -53,7 +53,11 @@ struct VisitListView: View {
                     .listRowBackground(Color.clear)
 
                     ForEach(viewModel.displayedVisits) { visit in
-                        VisitRowView(visit: visit)
+                        NavigationLink {
+                            VisitDetailView(visit: visit)
+                        } label: {
+                            VisitRowView(visit: visit)
+                        }
                     }
                 }
                 .listStyle(.plain)
