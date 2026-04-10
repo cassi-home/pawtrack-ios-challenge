@@ -6,6 +6,7 @@ final class VisitListViewModel: ObservableObject {
     @Published private(set) var visits: [Visit] = []
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var lastUpdatedAt: Date?
 
     private let networkClient: NetworkClient
 
@@ -21,6 +22,7 @@ final class VisitListViewModel: ObservableObject {
 
         do {
             visits = try await networkClient.fetchVisits()
+            lastUpdatedAt = Date()
         } catch {
             errorMessage = error.localizedDescription
         }

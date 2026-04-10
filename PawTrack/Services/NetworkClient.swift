@@ -4,6 +4,15 @@ protocol NetworkClient {
     func fetchVisits() async throws -> [Visit]
 }
 
+private struct LossyDecodable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        value = try? container.decode(Value.self)
+    }
+}
+
 enum NetworkError: LocalizedError {
     case fileNotFound(String)
     case decodingFailed(Error)
@@ -45,7 +54,21 @@ final class MockNetworkClient: NetworkClient {
             let data = try Data(contentsOf: url)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([Visit].self, from: data)
+
+            let decodedVisits = try decoder.decode([LossyDecodable<Visit>].self, from: data)
+            let validVisits = decodedVisits.compactMap(\ .value)
+
+            var seenVisitIDs = Set<String>()
+            var duplicateVisitIDs = Set<String>()
+            let visits = validVisits.filter { visit in
+                let inserted = seenVisitIDs.insert(visit.id).inserted
+                if !inserted {
+                    duplicateVisitIDs.insert(visit.id)
+                }
+                return inserted
+            }
+
+            return visits
         } catch let error as DecodingError {
             throw NetworkError.decodingFailed(error)
         } catch {

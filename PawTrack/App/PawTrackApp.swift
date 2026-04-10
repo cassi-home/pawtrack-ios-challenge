@@ -13,7 +13,7 @@ struct AppRootView: View {
     var body: some View {
         TabView {
             NavigationStack {
-                VisitsPlaceholderView()
+                VisitListView()
             }
             .tabItem {
                 Label("Visits", systemImage: "list.clipboard")
@@ -29,12 +29,6 @@ struct AppRootView: View {
     }
 }
 
-private struct VisitsPlaceholderView: View {
-    var body: some View {
-        Text("Visits")
-            .navigationTitle("Visits")
-    }
-}
 
 private struct SettingsPlaceholderView: View {
     var body: some View {

@@ -58,4 +58,8 @@ extension Visit {
         let trimmedName = petName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmedName.isEmpty ? "Unknown Pet" : trimmedName
     }
+    var displayAddress: String {
+        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedAddress.isEmpty ? "Address unavailable" : trimmedAddress
+    }
 }
