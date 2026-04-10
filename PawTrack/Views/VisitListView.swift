@@ -28,16 +28,31 @@ struct VisitListView: View {
                 }
             } else {
                 List {
-                    if let lastUpdatedAt = viewModel.lastUpdatedAt {
-                        Text("Last updated \(lastUpdatedAt.formatted(date: .omitted, time: .shortened))")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: -8, leading: 20, bottom: 2, trailing: 16))
-                            .listRowBackground(Color.clear)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(viewModel.availableStatusFilters, id: \.self) { status in
+                                Button {
+                                    viewModel.setSelectedStatusFilter(status)
+                                } label: {
+                                    Text(filterTitle(for: status))
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(viewModel.selectedStatusFilter == status ? .white : .primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(viewModel.selectedStatusFilter == status ? Color.accentColor : Color(.secondarySystemFill))
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
 
-                    ForEach(viewModel.visits.sorted { $0.scheduledWindow.start < $1.scheduledWindow.start }) { visit in
+                    ForEach(viewModel.displayedVisits) { visit in
                         VisitRowView(visit: visit)
                     }
                 }
@@ -47,10 +62,15 @@ struct VisitListView: View {
                 }
             }
         }
+        .searchable(text: $viewModel.searchText, prompt: "Search by pet name or address")
         .navigationTitle("Visits")
         .task {
             await viewModel.fetchVisits()
         }
+    }
+
+    private func filterTitle(for status: VisitStatus?) -> String {
+        status?.title ?? "All"
     }
 }
 
