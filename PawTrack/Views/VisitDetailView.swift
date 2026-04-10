@@ -507,33 +507,6 @@ private struct StatusTimelineRowView: View {
     }
 }
 
-#Preview {
-    NavigationStack {
-        VisitDetailView(
-            visit: Visit(
-                id: "preview_visit",
-                petName: "Biscuit",
-                petType: "dog",
-                ownerName: "Sarah Chen",
-                address: "742 Evergreen Terrace",
-                scheduledWindow: ScheduledWindow(
-                    start: Date(),
-                    end: Date().addingTimeInterval(60 * 60)
-                ),
-                status: .inProgress,
-                notes: "Biscuit needs medication with breakfast and should be let out in the backyard after eating.",
-                photos: [],
-                specialInstructions: "Please make sure the back gate is latched before leaving.",
-                statusTimestamps: VisitStatusTimestamps(
-                    enRouteAt: Date().addingTimeInterval(-60 * 20),
-                    inProgressAt: Date().addingTimeInterval(-60 * 5),
-                    completedAt: nil
-                )
-            )
-        )
-    }
-}
-
 private struct CameraImagePicker: UIViewControllerRepresentable {
     let onImagePicked: (UIImage) -> Void
 

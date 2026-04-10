@@ -20,19 +20,11 @@ struct AppRootView: View {
             }
 
             NavigationStack {
-                SettingsPlaceholderView()
+                SettingsView()
             }
             .tabItem {
                 Label("Settings", systemImage: "gear")
             }
         }
-    }
-}
-
-
-private struct SettingsPlaceholderView: View {
-    var body: some View {
-        Text("Settings")
-            .navigationTitle("Settings")
     }
 }
