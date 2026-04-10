@@ -1,41 +1,55 @@
 import Foundation
 
-// MARK: - Protocol
-
 protocol NetworkClient {
     func fetchVisits() async throws -> [Visit]
 }
 
-// MARK: - Errors
-
-enum NetworkError: Error {
-    case fileNotFound
+enum NetworkError: LocalizedError {
+    case fileNotFound(String)
     case decodingFailed(Error)
     case unknown(Error)
+
+    var errorDescription: String? {
+        switch self {
+        case let .fileNotFound(resourceName):
+            return "Missing bundled resource: \(resourceName)."
+        case .decodingFailed:
+            return "Unable to decode visit data."
+        case .unknown:
+            return "Something went wrong while loading visits."
+        }
+    }
 }
 
-// MARK: - Mock Implementation
-
-/// Reads visit data from bundled JSON files to simulate network responses.
-/// Replace this with a real API client in production.
-class MockNetworkClient: NetworkClient {
+/// Reads bundled JSON to simulate visit fetches for the take-home app.
+final class MockNetworkClient: NetworkClient {
 
     func fetchVisits() async throws -> [Visit] {
-        // Simulate network latency
-        try await Task.sleep(nanoseconds: 500_000_000)
+        try await Task.sleep(for: .milliseconds(500))
 
+        do {
+            return try loadVisitsFromBundle()
+        } catch let error as NetworkError {
+            throw error
+        } catch {
+            throw NetworkError.unknown(error)
+        }
+    }
+
+    private func loadVisitsFromBundle() throws -> [Visit] {
         guard let url = Bundle.main.url(forResource: "visits", withExtension: "json") else {
-            throw NetworkError.fileNotFound
+            throw NetworkError.fileNotFound("visits.json")
         }
 
         do {
             let data = try Data(contentsOf: url)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            let visits = try decoder.decode([Visit].self, from: data)
-            return visits
-        } catch {
+            return try decoder.decode([Visit].self, from: data)
+        } catch let error as DecodingError {
             throw NetworkError.decodingFailed(error)
+        } catch {
+            throw NetworkError.unknown(error)
         }
     }
 }

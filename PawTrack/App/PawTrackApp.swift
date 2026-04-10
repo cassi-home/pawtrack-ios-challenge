@@ -4,26 +4,41 @@ import SwiftUI
 struct PawTrackApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AppRootView()
         }
     }
 }
 
-/// Placeholder root view — replace or modify as needed.
-struct ContentView: View {
+struct AppRootView: View {
     var body: some View {
         TabView {
-            // TODO: Replace with your visit list view
-            Text("Visits")
-                .tabItem {
-                    Label("Visits", systemImage: "list.clipboard")
-                }
+            NavigationStack {
+                VisitsPlaceholderView()
+            }
+            .tabItem {
+                Label("Visits", systemImage: "list.clipboard")
+            }
 
-            // Optional: Add additional tabs if needed
-            Text("Settings")
-                .tabItem {
-                    Label("Settings", systemImage: "gear")
-                }
+            NavigationStack {
+                SettingsPlaceholderView()
+            }
+            .tabItem {
+                Label("Settings", systemImage: "gear")
+            }
         }
+    }
+}
+
+private struct VisitsPlaceholderView: View {
+    var body: some View {
+        Text("Visits")
+            .navigationTitle("Visits")
+    }
+}
+
+private struct SettingsPlaceholderView: View {
+    var body: some View {
+        Text("Settings")
+            .navigationTitle("Settings")
     }
 }

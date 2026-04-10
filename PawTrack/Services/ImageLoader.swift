@@ -1,30 +1,29 @@
 import UIKit
 
 /// Loads images from URLs for display in visit photo galleries.
-class ImageLoader {
-
+final class ImageLoader {
     static let shared = ImageLoader()
 
-    private var cache: [URL: UIImage] = [:]
+    private let cache = NSCache<NSURL, UIImage>()
+
+    private init() {}
 
     /// Loads an image from the given URL, returning a cached version if available.
     func loadImage(from url: URL) -> UIImage? {
-        if let cached = cache[url] {
-            return cached
+        if let cachedImage = cache.object(forKey: url as NSURL) {
+            return cachedImage
         }
 
-        let data = try? Data(contentsOf: url)
-        let image = data.flatMap { UIImage(data: $0) }
-
-        if let image = image {
-            cache[url] = image
+        guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else {
+            return nil
         }
 
+        cache.setObject(image, forKey: url as NSURL)
         return image
     }
 
     /// Clears the in-memory image cache.
     func clearCache() {
-        cache = [:]
+        cache.removeAllObjects()
     }
 }
