@@ -70,6 +70,22 @@ struct VisitStatusTimestamps: Codable, Equatable {
     )
 }
 
+struct VisitPhoto: Codable, Equatable, Identifiable {
+    let id: String
+    let localFilename: String
+    let createdAt: Date?
+
+    init(
+        id: String = UUID().uuidString,
+        localFilename: String,
+        createdAt: Date? = Date()
+    ) {
+        self.id = id
+        self.localFilename = localFilename
+        self.createdAt = createdAt
+    }
+}
+
 struct Visit: Codable, Identifiable, Equatable {
     let id: String
     let petName: String?
@@ -79,7 +95,7 @@ struct Visit: Codable, Identifiable, Equatable {
     let scheduledWindow: ScheduledWindow
     let status: VisitStatus
     let notes: String
-    let photos: [String]
+    let photos: [VisitPhoto]
     let specialInstructions: String?
     let statusTimestamps: VisitStatusTimestamps
 
@@ -106,7 +122,7 @@ struct Visit: Codable, Identifiable, Equatable {
         scheduledWindow: ScheduledWindow,
         status: VisitStatus,
         notes: String,
-        photos: [String],
+        photos: [VisitPhoto],
         specialInstructions: String?,
         statusTimestamps: VisitStatusTimestamps = .empty
     ) {
@@ -134,7 +150,14 @@ struct Visit: Codable, Identifiable, Equatable {
         scheduledWindow = try container.decode(ScheduledWindow.self, forKey: .scheduledWindow)
         status = try container.decode(VisitStatus.self, forKey: .status)
         notes = try container.decode(String.self, forKey: .notes)
-        photos = try container.decode([String].self, forKey: .photos)
+        if let decodedPhotos = try? container.decode([VisitPhoto].self, forKey: .photos) {
+            photos = decodedPhotos
+        } else {
+            let legacyPhotoFilenames = try container.decode([String].self, forKey: .photos)
+            photos = legacyPhotoFilenames.map { filename in
+                VisitPhoto(localFilename: filename, createdAt: nil)
+            }
+        }
         specialInstructions = try container.decodeIfPresent(String.self, forKey: .specialInstructions)
         statusTimestamps = try container.decodeIfPresent(VisitStatusTimestamps.self, forKey: .statusTimestamps) ?? .empty
     }
@@ -193,6 +216,22 @@ extension Visit {
             photos: photos,
             specialInstructions: specialInstructions,
             statusTimestamps: updatedTimestamps
+        )
+    }
+
+    func appendingPhoto(_ photo: VisitPhoto) -> Visit {
+        Visit(
+            id: id,
+            petName: petName,
+            petType: petType,
+            ownerName: ownerName,
+            address: address,
+            scheduledWindow: scheduledWindow,
+            status: status,
+            notes: notes,
+            photos: photos + [photo],
+            specialInstructions: specialInstructions,
+            statusTimestamps: statusTimestamps
         )
     }
 }

@@ -1,7 +1,18 @@
 import SwiftUI
+import PhotosUI
+import AVFoundation
+import UIKit
 
 struct VisitDetailView: View {
     @StateObject private var viewModel: VisitDetailViewModel
+
+    private let photoStore = PhotoStore()
+
+    @State private var isPhotoSourceDialogPresented = false
+    @State private var isPhotoLibraryPresented = false
+    @State private var isCameraPresented = false
+    @State private var isCameraPermissionAlertPresented = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
 
     init(visit: Visit) {
         _viewModel = StateObject(wrappedValue: VisitDetailViewModel(visit: visit))
@@ -12,6 +23,7 @@ struct VisitDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 visitSummaryCard
                 statusTimelineCard
+                photoCaptureCard
                 visitNotesCard
             }
             .padding()
@@ -27,6 +39,174 @@ struct VisitDetailView: View {
         } message: {
             Text(viewModel.errorMessage ?? "Something went wrong.")
         }
+        .alert("Camera Access Needed", isPresented: $isCameraPermissionAlertPresented) {
+            Button("Cancel", role: .cancel) {}
+            Button("Open Settings") {
+                openAppSettings()
+            }
+        } message: {
+            Text("Enable camera access in Settings to take a proof-of-service photo.")
+        }
+        .confirmationDialog("Attach Proof of Service Photo", isPresented: $isPhotoSourceDialogPresented, titleVisibility: .visible) {
+            Button("Take Photo") {
+                handleTakePhotoTapped()
+            }
+
+            Button("Choose from Library") {
+                isPhotoLibraryPresented = true
+            }
+
+            Button("Cancel", role: .cancel) {}
+        }
+        .photosPicker(
+            isPresented: $isPhotoLibraryPresented,
+            selection: $selectedPhotoItem,
+            matching: .images
+        )
+        .sheet(isPresented: $isCameraPresented) {
+            CameraImagePicker { image in
+                Task {
+                    await viewModel.addPhoto(image)
+                }
+            }
+        }
+        .onChange(of: selectedPhotoItem) { _, newItem in
+            guard let newItem else { return }
+
+            Task {
+                await loadSelectedPhoto(from: newItem)
+            }
+        }
+    }
+    private var photoCaptureCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center) {
+                Text("Proof of Service Photos")
+                    .font(.headline)
+
+                Spacer()
+
+                Button {
+                    isPhotoSourceDialogPresented = true
+                } label: {
+                    Label("Add Photo", systemImage: "camera")
+                        .font(.footnote.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .disabled(viewModel.visit.status != .inProgress || viewModel.isUpdating)
+            }
+
+            if viewModel.visit.status != .inProgress {
+                Text("Photos can be added once the visit is marked In Progress.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            if viewModel.visit.photos.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+
+                    Text("No photos added yet")
+                        .font(.subheadline.weight(.semibold))
+
+                    Text("Capture a photo from the camera or choose one from the library as proof of service.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .background(Color(.tertiarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(viewModel.visit.photos) { photo in
+                            photoThumbnail(for: photo)
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func photoThumbnail(for photo: VisitPhoto) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Group {
+                if let image = photoStore.loadImage(for: photo) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(.tertiarySystemGroupedBackground))
+
+                        Image(systemName: "photo")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(width: 120, height: 120)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            if let createdAt = photo.createdAt {
+                Text(createdAt.formatted(date: .omitted, time: .shortened))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func handleTakePhotoTapped() {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            isCameraPresented = true
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                Task { @MainActor in
+                    if granted {
+                        isCameraPresented = true
+                    } else {
+                        isCameraPermissionAlertPresented = true
+                    }
+                }
+            }
+        case .denied, .restricted:
+            isCameraPermissionAlertPresented = true
+        @unknown default:
+            isCameraPermissionAlertPresented = true
+        }
+    }
+
+    private func loadSelectedPhoto(from item: PhotosPickerItem) async {
+        defer { selectedPhotoItem = nil }
+
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else {
+                return
+            }
+
+            await viewModel.addPhoto(image)
+        } catch {
+            return
+        }
+    }
+
+    private func openAppSettings() {
+        guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+
+        UIApplication.shared.open(settingsURL)
     }
 
     private var visitSummaryCard: some View {
@@ -324,5 +504,77 @@ private struct StatusTimelineRowView: View {
                 )
             )
         )
+    }
+}
+
+#Preview {
+    NavigationStack {
+        VisitDetailView(
+            visit: Visit(
+                id: "preview_visit",
+                petName: "Biscuit",
+                petType: "dog",
+                ownerName: "Sarah Chen",
+                address: "742 Evergreen Terrace",
+                scheduledWindow: ScheduledWindow(
+                    start: Date(),
+                    end: Date().addingTimeInterval(60 * 60)
+                ),
+                status: .inProgress,
+                notes: "Biscuit needs medication with breakfast and should be let out in the backyard after eating.",
+                photos: [],
+                specialInstructions: "Please make sure the back gate is latched before leaving.",
+                statusTimestamps: VisitStatusTimestamps(
+                    enRouteAt: Date().addingTimeInterval(-60 * 20),
+                    inProgressAt: Date().addingTimeInterval(-60 * 5),
+                    completedAt: nil
+                )
+            )
+        )
+    }
+}
+
+private struct CameraImagePicker: UIViewControllerRepresentable {
+    let onImagePicked: (UIImage) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImagePicked: onImagePicked, dismiss: dismiss)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        private let onImagePicked: (UIImage) -> Void
+        private let dismiss: DismissAction
+
+        init(onImagePicked: @escaping (UIImage) -> Void, dismiss: DismissAction) {
+            self.onImagePicked = onImagePicked
+            self.dismiss = dismiss
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            dismiss()
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let image = info[.originalImage] as? UIImage {
+                onImagePicked(image)
+            }
+
+            dismiss()
+        }
     }
 }
