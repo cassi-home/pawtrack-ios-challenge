@@ -13,9 +13,10 @@
 		9542437E6A643A886BBE40AC /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A5129CE909A336C9B8B481 /* RootView.swift */; };
 		9A332441EAB40F1E20B33364 /* Visit.swift in Sources */ = {isa = PBXBuildFile; fileRef = E781624F247517C99C01C494 /* Visit.swift */; };
 		B00C6F0582430B971201377F /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CD87D94E491166C421BA98 /* ImageLoader.swift */; };
+		C4C665B52FD213FA008C3420 /* VisitDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C665B42FD213FA008C3420 /* VisitDecodingTests.swift */; };
+		C4C665B62FD213FA008C3420 /* PetDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C665B32FD213FA008C3420 /* PetDecodingTests.swift */; };
 		C8F9F1A8A06A216F65C48F68 /* NetworkClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1693E6CF3845A15ECF7B871A /* NetworkClient.swift */; };
 		F1AB22D2860010CE6A209C49 /* Pet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F818B78E7CC4B2847AF33DF /* Pet.swift */; };
-		F7E5142F660ADCADACD8532C /* PawTrackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07CE32A6E0B92DE53FEB2E08 /* PawTrackTests.swift */; };
 		FF65E0623D0E70C7A659E762 /* VisitListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480E3E217D107CF7E3B737BA /* VisitListViewModel.swift */; };
 /* End PBXBuildFile section */
 
@@ -30,7 +31,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		07CE32A6E0B92DE53FEB2E08 /* PawTrackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PawTrackTests.swift; sourceTree = "<group>"; };
 		12BC59D514C51710221625ED /* PawTrackTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PawTrackTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1693E6CF3845A15ECF7B871A /* NetworkClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkClient.swift; sourceTree = "<group>"; };
 		2F818B78E7CC4B2847AF33DF /* Pet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pet.swift; sourceTree = "<group>"; };
@@ -39,6 +39,8 @@
 		7004D0DB3D789D8D91CFB306 /* pets.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = pets.json; sourceTree = "<group>"; };
 		AF1A4271083E3A793852FE7D /* PawTrack.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PawTrack.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C2CD87D94E491166C421BA98 /* ImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
+		C4C665B32FD213FA008C3420 /* PetDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetDecodingTests.swift; sourceTree = "<group>"; };
+		C4C665B42FD213FA008C3420 /* VisitDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisitDecodingTests.swift; sourceTree = "<group>"; };
 		D40D18293B24F61AFEC8A956 /* PawTrackApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PawTrackApp.swift; sourceTree = "<group>"; };
 		E781624F247517C99C01C494 /* Visit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Visit.swift; sourceTree = "<group>"; };
 		F2A5129CE909A336C9B8B481 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -103,7 +105,8 @@
 		AFE683CC8CC6119AA995B74F /* PawTrackTests */ = {
 			isa = PBXGroup;
 			children = (
-				07CE32A6E0B92DE53FEB2E08 /* PawTrackTests.swift */,
+				C4C665B32FD213FA008C3420 /* PetDecodingTests.swift */,
+				C4C665B42FD213FA008C3420 /* VisitDecodingTests.swift */,
 			);
 			path = PawTrackTests;
 			sourceTree = "<group>";
@@ -228,7 +231,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F7E5142F660ADCADACD8532C /* PawTrackTests.swift in Sources */,
+				C4C665B52FD213FA008C3420 /* VisitDecodingTests.swift in Sources */,
+				C4C665B62FD213FA008C3420 /* PetDecodingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
