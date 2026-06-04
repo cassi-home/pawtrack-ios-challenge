@@ -32,8 +32,19 @@ class MockNetworkClient: NetworkClient {
             let data = try Data(contentsOf: url)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            let visits = try decoder.decode([Visit].self, from: data)
-            return visits
+
+            guard let rawArray = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                throw NetworkError.decodingFailed(
+                    DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Expected a JSON array"))
+                )
+            }
+
+            return rawArray.compactMap { element in
+                guard let elementData = try? JSONSerialization.data(withJSONObject: element) else { return nil }
+                return try? decoder.decode(Visit.self, from: elementData)
+            }
+        } catch let error as NetworkError {
+            throw error
         } catch {
             throw NetworkError.decodingFailed(error)
         }

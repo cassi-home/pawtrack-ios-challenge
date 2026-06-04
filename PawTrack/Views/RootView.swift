@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Placeholder root view — replace or modify as needed.
 struct RootView: View {
+    @State var viewModel = VisitListViewModel()
     var body: some View {
         TabView {
             // TODO: Replace with your visit list view

@@ -1,19 +1,19 @@
 import Foundation
 
-// MARK: - Delegate Protocol
-
-protocol VisitListViewModelDelegate {
-    func viewModelDidUpdateVisits(_ viewModel: VisitListViewModel)
-    func viewModel(_ viewModel: VisitListViewModel, didEncounterError error: Error)
-}
+//// MARK: - Delegate Protocol
+//
+//protocol VisitListViewModelDelegate {
+//    func viewModelDidUpdateVisits(_ viewModel: VisitListViewModel)
+//    func viewModel(_ viewModel: VisitListViewModel, didEncounterError error: Error)
+//}
 
 // MARK: - View Model
-
+@Observable
 class VisitListViewModel {
 
     // MARK: - Properties
 
-    var delegate: VisitListViewModelDelegate?
+//    var delegate: VisitListViewModelDelegate?
     var visits: [Visit] = []
     var isLoading: Bool = false
 
@@ -33,13 +33,14 @@ class VisitListViewModel {
         isLoading = true
         Task {
             do {
+                // just validate fetching visits with bad data doesn't crash
                 let fetchedVisits = try await networkClient.fetchVisits()
                 self.visits = fetchedVisits
                 self.isLoading = false
-                self.delegate?.viewModelDidUpdateVisits(self)
+//                self.delegate?.viewModelDidUpdateVisits(self)
             } catch {
                 self.isLoading = false
-                self.delegate?.viewModel(self, didEncounterError: error)
+//                self.delegate?.viewModel(self, didEncounterError: error)
             }
         }
     }
@@ -57,8 +58,8 @@ class VisitListViewModel {
         timer = nil
     }
 
-    /// Returns visits filtered by the given status string.
-    func visits(withStatus status: String) -> [Visit] {
-        return visits.filter { $0.status == status }
-    }
+//    /// Returns visits filtered by the given status string.
+//    func visits(withStatus status: String) -> [Visit] {
+//        return visits.filter { $0.status == status }
+//    }
 }
