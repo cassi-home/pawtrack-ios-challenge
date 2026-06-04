@@ -5,8 +5,7 @@ struct RootView: View {
     @State var viewModel = VisitListViewModel()
     var body: some View {
         TabView {
-            // TODO: Replace with your visit list view
-            Text("Visits")
+            VisitListView(viewModel: viewModel)
                 .tabItem {
                     Label("Visits", systemImage: "list.clipboard")
                 }
@@ -16,6 +15,9 @@ struct RootView: View {
                 .tabItem {
                     Label("Settings", systemImage: "gear")
                 }
+        }
+        .task {
+            viewModel.startPolling()
         }
     }
 }
