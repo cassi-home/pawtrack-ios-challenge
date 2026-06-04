@@ -25,15 +25,15 @@ struct ScheduledWindow: Codable {
     }
 }
 
-struct Visit: Codable {
+struct Visit: Codable, Identifiable {
     let id: String
     let petName: String
     let petType: PetType
     let ownerName: String
     let address: String
     let scheduledWindow: ScheduledWindow
-    let status: VisitStatus
+    var status: VisitStatus
     let notes: String
-    let photos: [String]
+    var photos: [String]
     let specialInstructions: String?      // null in majority of entries
 }
