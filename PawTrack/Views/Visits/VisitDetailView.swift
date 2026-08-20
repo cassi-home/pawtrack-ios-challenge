@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Full visit information plus the sequential status-transition control (Required Feature #2).
 ///
@@ -9,6 +10,20 @@ import SwiftUI
 struct VisitDetailView: View {
     let viewModel: VisitListViewModel
     let visitID: String
+
+    // Photo-capture UI state.
+    @State private var pickerSource: PickerSource?
+    @State private var showPermissionAlert = false
+
+    /// Which image source the picker sheet should present. Identifiable so it can drive
+    /// `.sheet(item:)`, and maps to the underlying `UIImagePickerController.SourceType`.
+    private enum PickerSource: Identifiable {
+        case camera, library
+        var id: Self { self }
+        var uiSourceType: UIImagePickerController.SourceType {
+            self == .camera ? .camera : .photoLibrary
+        }
+    }
 
     var body: some View {
         Group {
@@ -24,6 +39,46 @@ struct VisitDetailView: View {
         }
         .navigationTitle("Visit")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $pickerSource) { source in
+            CameraPicker(sourceType: source.uiSourceType) { image in
+                Task { await viewModel.addPhoto(image, to: visitID) }
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Camera Access Needed", isPresented: $showPermissionAlert) {
+            Button("Open Settings") { CameraPermission.openSettings() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enable camera access in Settings to take photos of your visits.")
+        }
+    }
+
+    // MARK: - Photo Capture Flow
+
+    /// Routes the "Take Photo" tap through camera authorization, deferring to a Settings
+    /// alert when access is denied or restricted.
+    private func handleCameraTap() {
+        switch CameraPermission.status {
+        case .authorized:
+            pickerSource = .camera
+        case .notDetermined:
+            Task {
+                if await CameraPermission.requestAccess() {
+                    pickerSource = .camera
+                } else {
+                    showPermissionAlert = true
+                }
+            }
+        default: // .denied, .restricted, and any future case
+            showPermissionAlert = true
+        }
+    }
+
+    /// Resolves a pre-existing bundle photo name to a URL. No such assets ship, so this
+    /// returns `nil` and `VisitPhotoView` shows its unavailable placeholder.
+    private func bundleURL(for name: String) -> URL? {
+        let ns = name as NSString
+        return Bundle.main.url(forResource: ns.deletingPathExtension, withExtension: ns.pathExtension)
     }
 
     private func detail(for state: VisitState) -> some View {
@@ -48,8 +103,55 @@ struct VisitDetailView: View {
                 }
             }
 
+            photosSection(state)
             timelineSection(state)
             actionSection(state)
+        }
+    }
+
+    // MARK: - Photos
+
+    private func photosSection(_ state: VisitState) -> some View {
+        let captured = state.capturedPhotoURLs
+        let preExisting = state.visit.photos
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+
+        return Section("Photos") {
+            if captured.isEmpty && preExisting.isEmpty {
+                Text("No photos yet")
+                    .foregroundStyle(.secondary)
+            } else {
+                LazyVGrid(columns: columns, spacing: 8) {
+                    // Newly captured photos load real pixels from disk.
+                    ForEach(captured, id: \.self) { url in
+                        VisitPhotoView(url: url)
+                    }
+                    // Pre-existing bundle refs have no shipped asset → graceful placeholder.
+                    ForEach(Array(preExisting.enumerated()), id: \.offset) { _, name in
+                        VisitPhotoView(url: bundleURL(for: name))
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            // A Menu anchors its popover to the button itself, so the options appear
+            // next to "Add Photo" rather than floating near the top of the screen.
+            Menu {
+                if CameraPermission.isCameraAvailable {
+                    Button {
+                        handleCameraTap()
+                    } label: {
+                        Label("Take Photo", systemImage: "camera")
+                    }
+                }
+                Button {
+                    pickerSource = .library
+                } label: {
+                    Label("Choose from Library", systemImage: "photo.on.rectangle")
+                }
+            } label: {
+                Label("Add Photo", systemImage: "camera")
+            }
         }
     }
 

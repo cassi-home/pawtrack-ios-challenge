@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 // MARK: - Load State
 
@@ -26,6 +27,7 @@ final class VisitListViewModel {
     private(set) var loadState: LoadState = .idle
 
     private let networkClient: NetworkClient
+    private let photoStore: PhotoStore
 
     /// The reference "today" used to filter to the day's visits. Injected (default
     /// `2026-04-03`, per project rules) so the mock data is usable and tests are deterministic.
@@ -34,10 +36,12 @@ final class VisitListViewModel {
 
     init(
         networkClient: NetworkClient = MockNetworkClient(),
+        photoStore: PhotoStore = PhotoStore(),
         today: Date = VisitListViewModel.defaultToday,
         calendar: Calendar = VisitListViewModel.defaultCalendar
     ) {
         self.networkClient = networkClient
+        self.photoStore = photoStore
         self.today = today
         self.calendar = calendar
     }
@@ -84,6 +88,20 @@ final class VisitListViewModel {
         states[index].status = target
         states[index].statusTimestamps[target] = date
         loadState = .loaded(states)
+    }
+
+    /// Saves a captured photo to disk via `PhotoStore` and associates its file URL with
+    /// the visit. Only the lightweight URL is kept in the model — never the `UIImage`.
+    /// Returns `true` on success. The `await` hops off the main actor for disk I/O inside
+    /// `PhotoStore`, then resumes here to mutate state.
+    @discardableResult
+    func addPhoto(_ image: UIImage, to id: String) async -> Bool {
+        guard let url = try? await photoStore.save(image, for: id) else { return false }
+        guard case .loaded(var states) = loadState,
+              let index = states.firstIndex(where: { $0.id == id }) else { return false }
+        states[index].capturedPhotoURLs.append(url)
+        loadState = .loaded(states)
+        return true
     }
 
     // MARK: - Normalization
