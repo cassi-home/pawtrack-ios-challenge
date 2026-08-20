@@ -44,6 +44,14 @@ final class VisitListViewModel {
 
     // MARK: - Loading
 
+    /// Loads only if the list hasn't loaded yet, so returning from detail doesn't refetch.
+    /// Pull-to-refresh calls `load()` directly to force a reload.
+    func loadIfNeeded() async {
+        if case .idle = loadState {
+            await load()
+        }
+    }
+
     /// Fetches, normalizes, and filters the day's visits. Used for both first load and
     /// pull-to-refresh. On success sets `.loaded` (or `.empty`); on failure sets `.error`.
     func load() async {
