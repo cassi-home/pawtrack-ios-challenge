@@ -28,3 +28,15 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_NSCameraUsageDescription: "PawTrack needs camera access to capture visit photos."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "PawTrack needs photo library access to select visit photos."
+
+  PawTrackTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PawTrackTests
+    dependencies:
+      - target: PawTrack
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        PRODUCT_BUNDLE_IDENTIFIER: com.pawtrack.tests
