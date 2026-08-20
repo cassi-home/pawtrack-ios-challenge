@@ -1,64 +1,111 @@
 import Foundation
+import Observation
 
-// MARK: - Delegate Protocol
+// MARK: - Load State
 
-protocol VisitListViewModelDelegate {
-    func viewModelDidUpdateVisits(_ viewModel: VisitListViewModel)
-    func viewModel(_ viewModel: VisitListViewModel, didEncounterError error: Error)
+/// The mutually-exclusive states the visit list can be in. Modeling this as an enum
+/// (rather than separate `isLoading` / `error` / `visits` flags) makes invalid
+/// combinations unrepresentable and drives a clean switch in the view.
+enum LoadState {
+    case idle
+    case loading
+    case loaded([VisitState])
+    case empty
+    case error(String)
 }
 
 // MARK: - View Model
 
-class VisitListViewModel {
+/// Owns the visit list and its load lifecycle. `@Observable` lets SwiftUI track reads
+/// automatically, and `@MainActor` guarantees all state mutation happens on the main
+/// thread — fixing the previous off-main-actor delegate callbacks.
+@Observable
+@MainActor
+final class VisitListViewModel {
 
-    // MARK: - Properties
-
-    var delegate: VisitListViewModelDelegate?
-    var visits: [Visit] = []
-    var isLoading: Bool = false
+    private(set) var loadState: LoadState = .idle
 
     private let networkClient: NetworkClient
-    private var timer: Timer?
 
-    // MARK: - Init
+    /// The reference "today" used to filter to the day's visits. Injected (default
+    /// `2026-04-03`, per project rules) so the mock data is usable and tests are deterministic.
+    private let today: Date
+    private let calendar: Calendar
 
-    init(networkClient: NetworkClient = MockNetworkClient()) {
+    init(
+        networkClient: NetworkClient = MockNetworkClient(),
+        today: Date = VisitListViewModel.defaultToday,
+        calendar: Calendar = VisitListViewModel.defaultCalendar
+    ) {
         self.networkClient = networkClient
+        self.today = today
+        self.calendar = calendar
     }
 
-    // MARK: - Public Methods
+    // MARK: - Loading
 
-    /// Fetches visits from the network and notifies the delegate.
-    func fetchVisits() {
-        isLoading = true
-        Task {
-            do {
-                let fetchedVisits = try await networkClient.fetchVisits()
-                self.visits = fetchedVisits
-                self.isLoading = false
-                self.delegate?.viewModelDidUpdateVisits(self)
-            } catch {
-                self.isLoading = false
-                self.delegate?.viewModel(self, didEncounterError: error)
-            }
+    /// Fetches, normalizes, and filters the day's visits. Used for both first load and
+    /// pull-to-refresh. On success sets `.loaded` (or `.empty`); on failure sets `.error`.
+    func load() async {
+        loadState = .loading
+        do {
+            let fetched = try await networkClient.fetchVisits()
+            let states = normalize(fetched)
+            loadState = states.isEmpty ? .empty : .loaded(states)
+        } catch {
+            loadState = .error(Self.message(for: error))
         }
     }
 
-    /// Starts polling for visit updates every 30 seconds.
-    func startPolling() {
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
-            self.fetchVisits()
+    // MARK: - Normalization
+
+    /// Dedups by id, filters to today's visits, and wraps each in a `VisitState`.
+    private func normalize(_ visits: [Visit]) -> [VisitState] {
+        deduped(visits)
+            .filter { isScheduledToday($0) }
+            .map(VisitState.init)
+    }
+
+    /// Removes duplicate ids, keeping the first occurrence (`v_003` appears twice).
+    private func deduped(_ visits: [Visit]) -> [Visit] {
+        var seen = Set<String>()
+        return visits.filter { seen.insert($0.id).inserted }
+    }
+
+    /// A visit belongs to today if its window starts today. Visits whose window is
+    /// missing (`v_007`) or invalid (`v_006`) can't be date-filtered, so they are kept
+    /// — a sitter is still assigned that work; better shown than silently dropped.
+    private func isScheduledToday(_ visit: Visit) -> Bool {
+        guard let window = visit.scheduledWindow, window.isValid else { return true }
+        return calendar.isDate(window.start, inSameDayAs: today)
+    }
+
+    // MARK: - Helpers
+
+    private static func message(for error: Error) -> String {
+        switch error {
+        case NetworkError.fileNotFound:
+            return "Couldn't find visit data."
+        case NetworkError.decodingFailed:
+            return "Visit data was in an unexpected format."
+        default:
+            return "Something went wrong. Please try again."
         }
     }
 
-    /// Stops the polling timer.
-    func stopPolling() {
-        timer?.invalidate()
-        timer = nil
-    }
+    /// 2026-04-03 in UTC — the reference day the mock data is built around.
+    /// `nonisolated` so it can be used as a default argument outside the main actor.
+    nonisolated static let defaultCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        return calendar
+    }()
 
-    /// Returns visits filtered by the given status string.
-    func visits(withStatus status: String) -> [Visit] {
-        return visits.filter { $0.status == status }
-    }
+    nonisolated static let defaultToday: Date = {
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 4
+        components.day = 3
+        return defaultCalendar.date(from: components) ?? Date(timeIntervalSince1970: 0)
+    }()
 }
