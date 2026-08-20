@@ -30,9 +30,8 @@ struct VisitListView: View {
             }
             .listStyle(.plain)
             .refreshable { await viewModel.load() }
-            // Detail screen arrives in Stage 3; wire the destination now so navigation works.
             .navigationDestination(for: String.self) { visitID in
-                VisitDetailPlaceholder(visitID: visitID)
+                VisitDetailView(viewModel: viewModel, visitID: visitID)
             }
 
         case .empty:
@@ -58,14 +57,5 @@ struct VisitListView: View {
             }
             .buttonStyle(.borderedProminent)
         }
-    }
-}
-
-/// Temporary detail scaffold replaced by VisitDetailView in Stage 3.
-private struct VisitDetailPlaceholder: View {
-    let visitID: String
-    var body: some View {
-        Text("Detail for \(visitID)")
-            .navigationTitle("Visit")
     }
 }

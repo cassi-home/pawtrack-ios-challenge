@@ -65,6 +65,27 @@ final class VisitListViewModel {
         }
     }
 
+    // MARK: - Detail Access & Transitions
+
+    /// Looks up the live `VisitState` for a visit id. The detail screen reads through
+    /// this so it always reflects the single source of truth held here.
+    func state(for id: String) -> VisitState? {
+        guard case .loaded(let states) = loadState else { return nil }
+        return states.first { $0.id == id }
+    }
+
+    /// Advances a visit to `target`, but only if it's a legal sequential step
+    /// (`VisitStatus.canTransition`). Records the moment the new status was reached.
+    /// Illegal transitions (skips, or advancing a terminal visit) are ignored.
+    func transition(_ id: String, to target: VisitStatus, at date: Date = Date()) {
+        guard case .loaded(var states) = loadState,
+              let index = states.firstIndex(where: { $0.id == id }),
+              states[index].status.canTransition(to: target) else { return }
+        states[index].status = target
+        states[index].statusTimestamps[target] = date
+        loadState = .loaded(states)
+    }
+
     // MARK: - Normalization
 
     /// Dedups by id, filters to today's visits, and wraps each in a `VisitState`.
