@@ -31,6 +31,12 @@ struct VisitRowView: View {
         }
         .padding(.vertical, 4)
         .labelStyle(.compact)
+        // Read the row as one VoiceOver element in a natural order instead of four
+        // fragments; the trailing status is spoken last.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "\(visit.displayPetName), \(visit.displayAddress), \(visit.displayTimeWindow), \(state.status.displayName)"
+        )
     }
 }
 

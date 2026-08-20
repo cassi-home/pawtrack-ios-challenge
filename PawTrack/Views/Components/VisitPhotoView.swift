@@ -40,6 +40,7 @@ struct VisitPhotoView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
+                .accessibilityLabel("Visit photo")
         case .unavailable:
             Rectangle()
                 .fill(.quaternary)

@@ -23,8 +23,7 @@ struct ContentView: View {
                 Label("Visits", systemImage: "list.clipboard")
             }
 
-            // TODO: Stage 6 — replace with real SettingsView
-            Text("Settings")
+            SettingsView()
                 .tabItem {
                     Label("Settings", systemImage: "gear")
                 }
