@@ -11,13 +11,20 @@ import UIKit
 /// - Caches into a **thread-safe, byte-bounded `NSCache`** keyed by URL. The cache is sized
 ///   by decoded bytes (`totalCostLimit`) and evicts automatically under memory pressure.
 ///
-/// `NSCache` is internally thread-safe, so the loader is safe to share and call
-/// concurrently; `@unchecked Sendable` reflects that hand-verified guarantee.
+/// `NSCache` is internally thread-safe; the in-flight table below is guarded by a lock, so
+/// the loader is safe to share and call concurrently. `@unchecked Sendable` reflects that
+/// hand-verified guarantee.
 final class ImageLoader: @unchecked Sendable {
 
     static let shared = ImageLoader()
 
     private let cache = NSCache<NSURL, UIImage>()
+
+    /// Decodes currently in progress, keyed by URL. Concurrent requests for the same
+    /// uncached URL (e.g. the grid laying out several tiles at once) join the one running
+    /// decode instead of each spawning their own. Guarded by `lock`.
+    private var inFlight: [NSURL: Task<UIImage?, Never>] = [:]
+    private let lock = NSLock()
 
     /// Upper bound on the longer edge of a decoded thumbnail, in pixels. Sized for the
     /// 3-column grid (comfortably covers a large cell at 3× scale) while staying tiny
@@ -41,14 +48,32 @@ final class ImageLoader: @unchecked Sendable {
             return cached
         }
 
-        let maxPixelSize = self.maxPixelSize
-        let decoded = await Task.detached(priority: .utility) { () -> UIImage? in
-            ImageLoader.downsampledImage(at: url, maxPixelSize: maxPixelSize)
-        }.value
+        // Reuse an in-progress decode for this URL if one exists, otherwise start one and
+        // register it so any concurrent caller joins it. Only the value is awaited outside
+        // the lock, so the lock is never held across the (slow) decode.
+        let task = decodeTask(for: url, key: key)
+        let decoded = await task.value
+
+        lock.withLock { inFlight[key] = nil }
 
         guard let image = decoded else { return nil }
         cache.setObject(image, forKey: key, cost: image.decodedByteCost)
         return image
+    }
+
+    /// Returns the running decode for `key`, or registers and returns a fresh one.
+    private func decodeTask(for url: URL, key: NSURL) -> Task<UIImage?, Never> {
+        lock.withLock {
+            if let existing = inFlight[key] {
+                return existing
+            }
+            let maxPixelSize = self.maxPixelSize
+            let task = Task.detached(priority: .utility) { () -> UIImage? in
+                ImageLoader.downsampledImage(at: url, maxPixelSize: maxPixelSize)
+            }
+            inFlight[key] = task
+            return task
+        }
     }
 
     /// Empties the in-memory cache.

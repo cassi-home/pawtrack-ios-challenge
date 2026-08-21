@@ -122,6 +122,62 @@ final class VisitPersistenceTests: XCTestCase {
         XCTAssertEqual(sessionB.state(for: "a")?.status, .enRoute)
     }
 
+    /// A failed pull-to-refresh must not tear down a list that's already on screen — even if
+    /// the on-disk cache has since vanished. The sitter keeps looking at their visits.
+    func testFailedRefreshKeepsLoadedListEvenIfCacheIsGone() async {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheURL = dir.appendingPathComponent("cache.json")
+        let store = VisitStore(fileURL: cacheURL)
+        let stub = StubNetworkClient(.success([TestData.visit(id: "a", status: .upcoming)]))
+        let vm = VisitListViewModel(
+            networkClient: stub, photoStore: PhotoStore(directory: dir),
+            visitStore: store, today: today, calendar: TestData.utcCalendar
+        )
+
+        await vm.load() // → .loaded([a])
+        await vm.awaitPendingPersistence()
+
+        // The cache disappears and the next fetch fails.
+        try? FileManager.default.removeItem(at: cacheURL)
+        stub.response = .failure(NetworkError.fileNotFound)
+        await vm.load() // failed refresh
+
+        guard case .loaded(let states) = vm.loadState else {
+            return XCTFail("a failed refresh should keep the loaded list, was \(vm.loadState)")
+        }
+        XCTAssertEqual(states.map(\.id), ["a"])
+    }
+
+    /// When the server has unassigned every visit (a successful *empty* response), the cache
+    /// is cleared so stale visits can't resurface on the next offline launch.
+    func testEmptyServerResponseClearsCache() async {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = VisitStore(fileURL: dir.appendingPathComponent("cache.json"))
+        let photoStore = PhotoStore(directory: dir)
+
+        let sessionA = VisitListViewModel(
+            networkClient: StubNetworkClient(.success([TestData.visit(id: "a")])),
+            photoStore: photoStore, visitStore: store, today: today, calendar: TestData.utcCalendar
+        )
+        await sessionA.load()
+        await sessionA.awaitPendingPersistence()
+        let afterA = await store.load()
+        XCTAssertEqual(afterA.map(\.visit.id), ["a"]) // cached
+
+        let sessionB = VisitListViewModel(
+            networkClient: StubNetworkClient(.success([])),
+            photoStore: photoStore, visitStore: store, today: today, calendar: TestData.utcCalendar
+        )
+        await sessionB.load()
+        await sessionB.awaitPendingPersistence()
+
+        guard case .empty = sessionB.loadState else { return XCTFail("expected empty") }
+        let afterB = await store.load()
+        XCTAssertTrue(afterB.isEmpty, "empty server response should clear the cache")
+    }
+
     func testOfflineWithNoCacheProducesError() async {
         let dir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

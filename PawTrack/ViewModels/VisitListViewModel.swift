@@ -80,6 +80,11 @@ final class VisitListViewModel {
             enqueuePersist()
             await persistenceTask?.value
         } catch {
+            // A failed pull-to-refresh must not tear down a list that's already on screen:
+            // keep the authoritative in-memory state (which may hold a not-yet-persisted
+            // transition) rather than round-tripping through a staler — or now-missing —
+            // disk snapshot. Only a cold load falls back to the cache, then to an error.
+            if case .loaded = loadState { return }
             let cached = await cachedStates()
             loadState = cached.isEmpty ? .error(Self.message(for: error)) : .loaded(cached)
         }
@@ -94,22 +99,24 @@ final class VisitListViewModel {
     /// This closes the refresh-vs-persist race: a pull-to-refresh can't clobber an in-flight
     /// transition by re-reading a stale snapshot from disk.
     private func mergedWithPersisted(_ fresh: [VisitState]) async -> [VisitState] {
-        let inMemory: [String: VisitState]
+        // When a list is already loaded (pull-to-refresh), the in-memory states are
+        // authoritative and a superset of the snapshot — they were persisted from the same
+        // set — so skip the disk read entirely. Only a cold load consults the on-disk cache.
+        let saved: [String: VisitState]
         if case .loaded(let states) = loadState {
-            inMemory = Dictionary(states.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            saved = Dictionary(states.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         } else {
-            inMemory = [:]
+            saved = Dictionary(
+                await visitStore.load().map { ($0.visit.id, $0.makeState(resolvingPhotosIn: photoStore.directory)) },
+                uniquingKeysWith: { first, _ in first }
+            )
         }
-        let onDisk = Dictionary(
-            await visitStore.load().map { ($0.visit.id, $0.makeState(resolvingPhotosIn: photoStore.directory)) },
-            uniquingKeysWith: { first, _ in first }
-        )
         return fresh.map { state in
-            guard let saved = inMemory[state.id] ?? onDisk[state.id] else { return state }
+            guard let prior = saved[state.id] else { return state }
             var merged = state // keep the fresh visit definition
-            merged.status = saved.status
-            merged.statusTimestamps = saved.statusTimestamps
-            merged.capturedPhotoURLs = saved.capturedPhotoURLs
+            merged.status = prior.status
+            merged.statusTimestamps = prior.statusTimestamps
+            merged.capturedPhotoURLs = prior.capturedPhotoURLs
             return merged
         }
     }
@@ -119,10 +126,18 @@ final class VisitListViewModel {
         await visitStore.load().map { $0.makeState(resolvingPhotosIn: photoStore.directory) }
     }
 
-    /// Persists the current loaded snapshot; best-effort, never fatal.
+    /// Persists the current snapshot; best-effort, never fatal. An `.empty` result writes an
+    /// empty snapshot so a server that has unassigned every visit clears the cache instead of
+    /// letting stale visits resurface on the next offline launch. Non-authoritative states
+    /// (`idle`/`loading`/`error`) leave whatever is on disk untouched.
     private func persist() async {
-        guard case .loaded(let states) = loadState else { return }
-        try? await visitStore.save(states.map { PersistedVisit(from: $0) })
+        let snapshot: [PersistedVisit]
+        switch loadState {
+        case .loaded(let states): snapshot = states.map { PersistedVisit(from: $0) }
+        case .empty: snapshot = []
+        default: return
+        }
+        try? await visitStore.save(snapshot)
     }
 
     /// Enqueues a serialized persistence write. Each write chains onto the previous one so
