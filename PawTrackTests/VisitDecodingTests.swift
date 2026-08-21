@@ -65,7 +65,7 @@ final class VisitDecodingTests: XCTestCase {
     }
 
     /// The formatted window must render in the device's local timezone (the `…Z` timestamps are
-    /// treated as true instants), so the sitter sees their own wall-clock time. Asserted against
+    /// treated as true instants), so the sitter sees the device's local time. Asserted against
     /// a `.current`-zone reference formatter so it holds deterministically on any test host.
     func testFormattedWindowUsesDeviceLocalTimezone() {
         let window = ScheduledWindow(

@@ -69,7 +69,7 @@ struct ScheduledWindow: Codable, Equatable {
     /// A formatted `9:00 AM – 10:00 AM` string, or `nil` when the window is invalid.
     ///
     /// Rendered in the **device's local timezone** — the `…Z` timestamps are treated as true
-    /// instants, so the sitter sees each visit as their own wall-clock time. The today-filter
+    /// instants, so the sitter sees each visit in the device's local time. The today-filter
     /// uses the same local timezone, so display and filtering agree on the calendar day.
     var formatted: String? {
         guard isValid else { return nil }
