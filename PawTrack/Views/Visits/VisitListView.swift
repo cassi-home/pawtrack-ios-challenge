@@ -10,6 +10,11 @@ struct VisitListView: View {
     var body: some View {
         content
             .navigationTitle("Visits")
+            // Registered once on the stable container (not inside the `.loaded` branch) so
+            // the destination survives loading/refresh state changes and deep links resolve.
+            .navigationDestination(for: String.self) { visitID in
+                VisitDetailView(viewModel: viewModel, visitID: visitID)
+            }
             .task { await viewModel.loadIfNeeded() }
     }
 
@@ -30,9 +35,6 @@ struct VisitListView: View {
             }
             .listStyle(.plain)
             .refreshable { await viewModel.load() }
-            .navigationDestination(for: String.self) { visitID in
-                VisitDetailView(viewModel: viewModel, visitID: visitID)
-            }
 
         case .empty:
             ContentUnavailableView(

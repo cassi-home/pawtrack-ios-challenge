@@ -30,7 +30,8 @@ final class VisitListViewModel {
     private let photoStore: PhotoStore
     private let visitStore: VisitStore
 
-    /// Tracks the most recent best-effort persistence write (awaited by tests).
+    /// The tail of the serialized persistence chain. Every write chains onto this, so
+    /// writes apply in call order and any pending write is awaitable (see `enqueuePersist`).
     private var persistenceTask: Task<Void, Never>?
 
     /// The reference "today" used to filter to the day's visits. Injected (default
@@ -66,33 +67,49 @@ final class VisitListViewModel {
     /// runtime state (offline-first). On a network failure, falls back to the cached
     /// snapshot so the app still works offline; only errors when there is nothing cached.
     func load() async {
-        loadState = .loading
+        // Only show the full-screen loader on a first/empty/error load. When content is
+        // already loaded (pull-to-refresh), keep it on screen so `.refreshable` owns the
+        // refresh indicator instead of the list blanking to a spinner.
+        if case .loaded = loadState {} else {
+            loadState = .loading
+        }
         do {
             let fetched = try await networkClient.fetchVisits()
             let merged = await mergedWithPersisted(normalize(fetched))
             loadState = merged.isEmpty ? .empty : .loaded(merged)
-            await persist()
+            enqueuePersist()
+            await persistenceTask?.value
         } catch {
             let cached = await cachedStates()
             loadState = cached.isEmpty ? .error(Self.message(for: error)) : .loaded(cached)
         }
     }
 
-    /// Overlays the sitter's persisted runtime state (status, timestamps, photos) onto a
-    /// freshly-fetched set. Local sitter state wins; the visit *definition* comes from the
-    /// fetch. Visits no longer returned by the fetch drop out (server unassigned them).
+    /// Overlays the sitter's runtime state (status, timestamps, photos) onto a freshly-fetched
+    /// set. Local sitter state wins; the visit *definition* comes from the fetch. Visits no
+    /// longer returned by the fetch drop out (server unassigned them).
+    ///
+    /// The overlay prefers the **in-memory** runtime state (authoritative and most recent),
+    /// falling back to the on-disk snapshot only for a cold launch where nothing is loaded.
+    /// This closes the refresh-vs-persist race: a pull-to-refresh can't clobber an in-flight
+    /// transition by re-reading a stale snapshot from disk.
     private func mergedWithPersisted(_ fresh: [VisitState]) async -> [VisitState] {
-        let overlay = Dictionary(
-            await visitStore.load().map { ($0.visit.id, $0) },
+        let inMemory: [String: VisitState]
+        if case .loaded(let states) = loadState {
+            inMemory = Dictionary(states.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        } else {
+            inMemory = [:]
+        }
+        let onDisk = Dictionary(
+            await visitStore.load().map { ($0.visit.id, $0.makeState(resolvingPhotosIn: photoStore.directory)) },
             uniquingKeysWith: { first, _ in first }
         )
         return fresh.map { state in
-            guard let saved = overlay[state.id] else { return state }
-            let restored = saved.makeState(resolvingPhotosIn: photoStore.directory)
+            guard let saved = inMemory[state.id] ?? onDisk[state.id] else { return state }
             var merged = state // keep the fresh visit definition
-            merged.status = restored.status
-            merged.statusTimestamps = restored.statusTimestamps
-            merged.capturedPhotoURLs = restored.capturedPhotoURLs
+            merged.status = saved.status
+            merged.statusTimestamps = saved.statusTimestamps
+            merged.capturedPhotoURLs = saved.capturedPhotoURLs
             return merged
         }
     }
@@ -108,7 +125,18 @@ final class VisitListViewModel {
         try? await visitStore.save(states.map { PersistedVisit(from: $0) })
     }
 
-    /// Awaits any in-flight persistence write (used by tests).
+    /// Enqueues a serialized persistence write. Each write chains onto the previous one so
+    /// they apply in call order (no racing `Task`s) and the latest is awaitable. Every
+    /// mutation (`load`, `transition`, `addPhoto`) routes through here.
+    private func enqueuePersist() {
+        let previous = persistenceTask
+        persistenceTask = Task { [weak self] in
+            await previous?.value
+            await self?.persist()
+        }
+    }
+
+    /// Awaits any in-flight persistence write (used by tests, and by `load` to flush).
     func awaitPendingPersistence() async {
         await persistenceTask?.value
     }
@@ -132,7 +160,7 @@ final class VisitListViewModel {
         states[index].status = target
         states[index].statusTimestamps[target] = date
         loadState = .loaded(states)
-        persistenceTask = Task { await persist() }
+        enqueuePersist()
     }
 
     /// Saves a captured photo to disk via `PhotoStore` and associates its file URL with
@@ -146,7 +174,8 @@ final class VisitListViewModel {
               let index = states.firstIndex(where: { $0.id == id }) else { return false }
         states[index].capturedPhotoURLs.append(url)
         loadState = .loaded(states)
-        await persist()
+        enqueuePersist()
+        await persistenceTask?.value // callers rely on the photo being persisted on return
         return true
     }
 
@@ -186,14 +215,18 @@ final class VisitListViewModel {
         }
     }
 
-    /// 2026-04-03 in UTC — the reference day the mock data is built around.
+    /// The calendar used to filter visits to "today". Uses the **device's local timezone**
+    /// (`autoupdatingCurrent`) so day-filtering agrees with the local-time display in
+    /// `ScheduledWindow.formatted` — a visit can't be filtered into one day but shown on another.
     /// `nonisolated` so it can be used as a default argument outside the main actor.
     nonisolated static let defaultCalendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        calendar.timeZone = .autoupdatingCurrent
         return calendar
     }()
 
+    /// 2026-04-03 (the reference day the mock data is built around), resolved through
+    /// `defaultCalendar` so "today" means Apr 3 in the sitter's local calendar.
     nonisolated static let defaultToday: Date = {
         var components = DateComponents()
         components.year = 2026

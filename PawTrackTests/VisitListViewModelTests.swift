@@ -55,6 +55,30 @@ final class VisitListViewModelTests: XCTestCase {
         guard case .error = vm.loadState else { return XCTFail("expected error") }
     }
 
+    /// A refresh (calling `load()` while already `.loaded`) must not transiently flip to
+    /// `.loading` — that would unmount the list and defeat `.refreshable`'s own spinner.
+    func testRefreshDoesNotBlankAlreadyLoadedList() async {
+        let cacheURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VMTest-\(UUID().uuidString).json")
+        let probing = ProbingNetworkClient([TestData.visit(id: "a")])
+        let vm = VisitListViewModel(
+            networkClient: probing,
+            visitStore: VisitStore(fileURL: cacheURL),
+            today: today,
+            calendar: TestData.utcCalendar
+        )
+
+        await vm.load() // first load → .loaded
+
+        var stateDuringRefetch: LoadState?
+        probing.onFetch = { stateDuringRefetch = vm.loadState }
+        await vm.load() // refresh
+
+        guard case .loaded = stateDuringRefetch else {
+            return XCTFail("list should stay loaded during refresh, was \(String(describing: stateDuringRefetch))")
+        }
+    }
+
     // MARK: - Normalization
 
     func testDuplicateIdsAreDedupedKeepingFirst() async {

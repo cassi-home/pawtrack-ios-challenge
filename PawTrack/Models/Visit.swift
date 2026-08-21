@@ -67,13 +67,27 @@ struct ScheduledWindow: Codable, Equatable {
     var isValid: Bool { start < end }
 
     /// A formatted `9:00 AM – 10:00 AM` string, or `nil` when the window is invalid.
+    ///
+    /// Rendered in the **device's local timezone** — the `…Z` timestamps are treated as true
+    /// instants, so the sitter sees each visit as their own wall-clock time. The today-filter
+    /// uses the same local timezone, so display and filtering agree on the calendar day.
     var formatted: String? {
         guard isValid else { return nil }
+        let formatter = ScheduledWindow.timeFormatter
+        return "\(formatter.string(from: start)) – \(formatter.string(from: end))"
+    }
+
+    /// One shared formatter, initialized once for the process. The costly part of a
+    /// `DateFormatter` is its setup (locale/timezone/ICU); reusing a single instance pays that
+    /// once, so each `formatted` call is just a cheap `string(from:)`. `autoupdatingCurrent`
+    /// lets this cached formatter still track a device timezone change at runtime.
+    private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .none
         formatter.timeStyle = .short
-        return "\(formatter.string(from: start)) – \(formatter.string(from: end))"
-    }
+        formatter.timeZone = .autoupdatingCurrent
+        return formatter
+    }()
 }
 
 // MARK: - Visit (DTO)

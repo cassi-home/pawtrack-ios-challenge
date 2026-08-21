@@ -64,6 +64,23 @@ final class VisitDecodingTests: XCTestCase {
         XCTAssertEqual(visit.displayTimeWindow, "Time unavailable")
     }
 
+    /// The formatted window must render in the device's local timezone (the `…Z` timestamps are
+    /// treated as true instants), so the sitter sees their own wall-clock time. Asserted against
+    /// a `.current`-zone reference formatter so it holds deterministically on any test host.
+    func testFormattedWindowUsesDeviceLocalTimezone() {
+        let window = ScheduledWindow(
+            start: TestData.date(2026, 4, 3, 9),
+            end: TestData.date(2026, 4, 3, 10)
+        )
+        let reference = DateFormatter()
+        reference.dateStyle = .none
+        reference.timeStyle = .short
+        reference.timeZone = .current // device-local
+        let expected = "\(reference.string(from: window.start)) – \(reference.string(from: window.end))"
+
+        XCTAssertEqual(window.formatted, expected)
+    }
+
     func testValidWindowIsValid() throws {
         let json = """
         [{"id":"v_001","petName":"Biscuit","petType":"dog","ownerName":"Sarah","address":"742","scheduledWindow":{"start":"2026-04-03T09:00:00Z","end":"2026-04-03T10:00:00Z"},"status":"upcoming","notes":"","photos":[],"specialInstructions":null}]

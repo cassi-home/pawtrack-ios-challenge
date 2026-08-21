@@ -23,6 +23,20 @@ final class StubNetworkClient: NetworkClient {
     }
 }
 
+/// A `NetworkClient` stub that invokes `onFetch` (on the main actor) at the moment
+/// `fetchVisits` runs, letting a test inspect view-model state mid-load.
+final class ProbingNetworkClient: NetworkClient {
+    private let visits: [Visit]
+    var onFetch: (@MainActor () -> Void)?
+
+    init(_ visits: [Visit]) { self.visits = visits }
+
+    func fetchVisits() async throws -> [Visit] {
+        await onFetch?()
+        return visits
+    }
+}
+
 /// Deterministic builders for test fixtures. All dates are UTC to match the view model's
 /// default day-comparison calendar.
 enum TestData {
