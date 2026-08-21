@@ -28,6 +28,10 @@ final class VisitListViewModel {
 
     private let networkClient: NetworkClient
     private let photoStore: PhotoStore
+    private let visitStore: VisitStore
+
+    /// Tracks the most recent best-effort persistence write (awaited by tests).
+    private var persistenceTask: Task<Void, Never>?
 
     /// The reference "today" used to filter to the day's visits. Injected (default
     /// `2026-04-03`, per project rules) so the mock data is usable and tests are deterministic.
@@ -37,11 +41,13 @@ final class VisitListViewModel {
     init(
         networkClient: NetworkClient = MockNetworkClient(),
         photoStore: PhotoStore = PhotoStore(),
+        visitStore: VisitStore = VisitStore(),
         today: Date = VisitListViewModel.defaultToday,
         calendar: Calendar = VisitListViewModel.defaultCalendar
     ) {
         self.networkClient = networkClient
         self.photoStore = photoStore
+        self.visitStore = visitStore
         self.today = today
         self.calendar = calendar
     }
@@ -56,17 +62,55 @@ final class VisitListViewModel {
         }
     }
 
-    /// Fetches, normalizes, and filters the day's visits. Used for both first load and
-    /// pull-to-refresh. On success sets `.loaded` (or `.empty`); on failure sets `.error`.
+    /// Fetches, normalizes, and filters the day's visits, merging the sitter's persisted
+    /// runtime state (offline-first). On a network failure, falls back to the cached
+    /// snapshot so the app still works offline; only errors when there is nothing cached.
     func load() async {
         loadState = .loading
         do {
             let fetched = try await networkClient.fetchVisits()
-            let states = normalize(fetched)
-            loadState = states.isEmpty ? .empty : .loaded(states)
+            let merged = await mergedWithPersisted(normalize(fetched))
+            loadState = merged.isEmpty ? .empty : .loaded(merged)
+            await persist()
         } catch {
-            loadState = .error(Self.message(for: error))
+            let cached = await cachedStates()
+            loadState = cached.isEmpty ? .error(Self.message(for: error)) : .loaded(cached)
         }
+    }
+
+    /// Overlays the sitter's persisted runtime state (status, timestamps, photos) onto a
+    /// freshly-fetched set. Local sitter state wins; the visit *definition* comes from the
+    /// fetch. Visits no longer returned by the fetch drop out (server unassigned them).
+    private func mergedWithPersisted(_ fresh: [VisitState]) async -> [VisitState] {
+        let overlay = Dictionary(
+            await visitStore.load().map { ($0.visit.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return fresh.map { state in
+            guard let saved = overlay[state.id] else { return state }
+            let restored = saved.makeState(resolvingPhotosIn: photoStore.directory)
+            var merged = state // keep the fresh visit definition
+            merged.status = restored.status
+            merged.statusTimestamps = restored.statusTimestamps
+            merged.capturedPhotoURLs = restored.capturedPhotoURLs
+            return merged
+        }
+    }
+
+    /// Rebuilds runtime states purely from the cached snapshot (offline path).
+    private func cachedStates() async -> [VisitState] {
+        await visitStore.load().map { $0.makeState(resolvingPhotosIn: photoStore.directory) }
+    }
+
+    /// Persists the current loaded snapshot; best-effort, never fatal.
+    private func persist() async {
+        guard case .loaded(let states) = loadState else { return }
+        try? await visitStore.save(states.map { PersistedVisit(from: $0) })
+    }
+
+    /// Awaits any in-flight persistence write (used by tests).
+    func awaitPendingPersistence() async {
+        await persistenceTask?.value
     }
 
     // MARK: - Detail Access & Transitions
@@ -88,6 +132,7 @@ final class VisitListViewModel {
         states[index].status = target
         states[index].statusTimestamps[target] = date
         loadState = .loaded(states)
+        persistenceTask = Task { await persist() }
     }
 
     /// Saves a captured photo to disk via `PhotoStore` and associates its file URL with
@@ -101,6 +146,7 @@ final class VisitListViewModel {
               let index = states.firstIndex(where: { $0.id == id }) else { return false }
         states[index].capturedPhotoURLs.append(url)
         loadState = .loaded(states)
+        await persist()
         return true
     }
 

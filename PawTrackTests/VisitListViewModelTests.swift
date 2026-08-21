@@ -12,9 +12,14 @@ final class VisitListViewModelTests: XCTestCase {
         photoStore: PhotoStore = PhotoStore(),
         today: Date? = nil
     ) -> VisitListViewModel {
-        VisitListViewModel(
+        // Each VM gets an isolated temp cache file so the offline snapshot can't leak
+        // between tests or touch the real Documents directory.
+        let cacheURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VMTest-\(UUID().uuidString).json")
+        return VisitListViewModel(
             networkClient: StubNetworkClient(response),
             photoStore: photoStore,
+            visitStore: VisitStore(fileURL: cacheURL),
             today: today ?? self.today,
             calendar: TestData.utcCalendar
         )
